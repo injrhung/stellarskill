@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { GALAXIES, PLANETS, withAlpha } from "../data.js";
+import { PLANETS, withAlpha } from "../data.js";
+import { getGalaxies } from "../lib/api.js";
 import { setGlowColor, resetGlowColor } from "../components/CursorGlow.jsx";
 
 const ink = "#e7e8ea";
@@ -16,6 +17,12 @@ const PLANET_COUNTS = PLANETS.reduce((acc, p) => {
   acc[p.galaxy] = (acc[p.galaxy] || 0) + 1;
   return acc;
 }, {});
+
+// 已知星系的固定佈局座標；未知的新星系（後端新增）會自動平均分佈補上。
+const LAYOUT_BY_ID = { words: { r: 150, ang: 0.6 }, code: { r: 200, ang: 2.7 }, market: { r: 120, ang: 4.6 } };
+function layoutFor(id, index, total) {
+  return LAYOUT_BY_ID[id] || { r: 150 + (index % 3) * 30, ang: (index / total) * Math.PI * 2 };
+}
 
 function discTexture() {
   const c = document.createElement("canvas");
@@ -35,8 +42,25 @@ function discTexture() {
 export default function Galaxy3D() {
   const stageRef = useRef(null);
   const labelsRef = useRef(null);
+  const [galaxies, setGalaxies] = useState(null);
+  const [loadError, setLoadError] = useState(null);
 
   useEffect(() => {
+    let cancelled = false;
+    getGalaxies()
+      .then(({ data }) => {
+        if (!cancelled) setGalaxies(data);
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(err.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!galaxies) return;
     const stage = stageRef.current;
     const labelBox = labelsRef.current;
     let W = stage.clientWidth, H = stage.clientHeight;
@@ -114,9 +138,8 @@ export default function Galaxy3D() {
 
     // galaxy category markers
     const markers = [];
-    const layout = [{ id: "words", r: 150, ang: 0.6 }, { id: "code", r: 200, ang: 2.7 }, { id: "market", r: 120, ang: 4.6 }];
-    layout.forEach((l) => {
-      const g = GALAXIES.find((x) => x.id === l.id);
+    galaxies.forEach((g, i) => {
+      const l = layoutFor(g.id, i, galaxies.length);
       const x = Math.cos(l.ang) * l.r, z = Math.sin(l.ang) * l.r, y = 8;
 
       const smat = new THREE.SpriteMaterial({ map: sprite, color: g.color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.85 });
@@ -172,7 +195,7 @@ export default function Galaxy3D() {
       markers.forEach((m) => m.el.remove());
       if (renderer.domElement.parentElement) renderer.domElement.parentElement.removeChild(renderer.domElement);
     };
-  }, []);
+  }, [galaxies]);
 
   return (
     <div style={{ position: "relative", width: "100%", height: "100vh", background: "radial-gradient(1200px 900px at 50% 50%,#0d0e10 0%,#07080a 60%,#050506 100%)", fontFamily: "'Noto Sans TC',sans-serif", overflow: "hidden" }}>
@@ -194,7 +217,7 @@ export default function Galaxy3D() {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 20, fontFamily: "'Space Mono',monospace", fontSize: 12, color: inkDim }}>
           <Link to="/explore" style={{ color: steel }}>▦ 星圖圖譜</Link>
-          <span>3 GALAXIES · 14 PLANETS</span>
+          <span>{galaxies ? galaxies.length : "…"} GALAXIES · {PLANETS.length} PLANETS</span>
         </div>
       </div>
 
@@ -212,7 +235,7 @@ export default function Galaxy3D() {
 
       {/* legend */}
       <div style={{ position: "absolute", bottom: 34, right: 36, display: "flex", flexDirection: "column", gap: 10, fontFamily: "'Chakra Petch',sans-serif", fontSize: 13 }}>
-        {GALAXIES.map((g) => (
+        {(galaxies || []).map((g) => (
           <div
             key={g.id}
             onMouseEnter={() => setGlowColor(withAlpha(g.color, 0.24))}
@@ -223,6 +246,17 @@ export default function Galaxy3D() {
           </div>
         ))}
       </div>
+
+      {!galaxies && !loadError && (
+        <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'Space Mono',monospace", fontSize: 13, color: inkDim, letterSpacing: ".1em", background: "#07080a" }}>
+          載入銀河資料中…
+        </div>
+      )}
+      {loadError && (
+        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, fontFamily: "'Space Mono',monospace", fontSize: 13, color: "#c98f8f", background: "#07080a" }}>
+          <div>⚠ 無法載入星系資料：{loadError}</div>
+        </div>
+      )}
     </div>
   );
 }
