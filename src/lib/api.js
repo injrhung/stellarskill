@@ -15,6 +15,6 @@ export async function apiFetch(path, options = {}) {
   return body;
 }
 
-export function getGalaxies() {
-  return apiFetch("/galaxies");
+export function getGalaxies(options) {
+  return apiFetch("/galaxies", options);
 }

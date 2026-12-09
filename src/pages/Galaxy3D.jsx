@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { PLANETS, withAlpha } from "../data.js";
+import { GALAXIES, PLANETS, withAlpha } from "../data.js";
 import { getGalaxies } from "../lib/api.js";
 import { setGlowColor, resetGlowColor } from "../components/CursorGlow.jsx";
 
@@ -43,16 +43,19 @@ export default function Galaxy3D() {
   const stageRef = useRef(null);
   const labelsRef = useRef(null);
   const [galaxies, setGalaxies] = useState(null);
-  const [loadError, setLoadError] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
-    getGalaxies()
-      .then(({ data }) => {
-        if (!cancelled) setGalaxies(data);
+    // API 連不上、逾時或回傳格式不對時，退回 data.js 的本地星系資料，頁面仍可顯示。
+    getGalaxies({ signal: AbortSignal.timeout(4000) })
+      .then((body) => {
+        const list = Array.isArray(body) ? body : body?.data;
+        if (!Array.isArray(list) || list.length === 0) throw new Error("星系資料格式不正確");
+        if (!cancelled) setGalaxies(list);
       })
       .catch((err) => {
-        if (!cancelled) setLoadError(err.message);
+        console.warn("無法從 API 載入星系，改用本地資料：", err.message);
+        if (!cancelled) setGalaxies(GALAXIES);
       });
     return () => {
       cancelled = true;
@@ -247,14 +250,9 @@ export default function Galaxy3D() {
         ))}
       </div>
 
-      {!galaxies && !loadError && (
+      {!galaxies && (
         <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'Space Mono',monospace", fontSize: 13, color: inkDim, letterSpacing: ".1em", background: "#07080a" }}>
           載入銀河資料中…
-        </div>
-      )}
-      {loadError && (
-        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, fontFamily: "'Space Mono',monospace", fontSize: 13, color: "#c98f8f", background: "#07080a" }}>
-          <div>⚠ 無法載入星系資料：{loadError}</div>
         </div>
       )}
     </div>
