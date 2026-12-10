@@ -1,4 +1,4 @@
-const API_BASE = "http://localhost:3010/api";
+const API_BASE = "http://localhost:4000/api";
 
 export async function apiFetch(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
